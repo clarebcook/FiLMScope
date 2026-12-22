@@ -13,13 +13,14 @@ class RunManager:
     def __init__(self, config_dict, guide_map=None,
                  prev_model=None, global_mask=None, run_name=None,
                  noise=[0,0], use_ref_for_loss=True,
-                 image_set=None):
+                 image_set=None, group_indices=None):
         self.run_name = run_name
         self.config_dict = config_dict
         self.run_args = config_dict["run_args"]
         self.rectify = self.run_args["rectify_perspective"]
         self.info = config_dict["sample_info"]
         self.loss_w = config_dict["loss_weights"]
+        self.group_indices = group_indices
 
         self.guide_map = guide_map
         if self.guide_map is not None: 
@@ -61,8 +62,12 @@ class RunManager:
         if prev_model is not None:
             self.model = prev_model
         else:
+            if group_indices is None:
+                self.num_channels = 1
+            else:
+                self.num_channels = len(torch.unique(group_indices))
             self.model = VolumeConvNet(
-                num_channels=1,
+                num_channels=self.num_channels,
                 num_layers=self.run_args["unet_layers"],
                 layer_channels=self.run_args["unet_layer_channels"],
                 layer_strides=self.run_args["unet_layer_strides"]
@@ -118,7 +123,8 @@ class RunManager:
                     self.run_args["batch_size"],
                     self.depth_values,
                     get_squared=True,
-                    rectify_perspective=self.rectify
+                    rectify_perspective=self.rectify,
+                    group_indices=self.group_indices
                 )
             else:
                 volume, volume_sq = get_height_aware_vol_from_dataset(
@@ -127,7 +133,8 @@ class RunManager:
                     self.depth_values,
                     self.guide_map,
                     get_squared=True,
-                    rectify_perspective=self.rectify
+                    rectify_perspective=self.rectify,
+                    group_indices=self.group_indices
                 )
             num_views = len(self.dataset)
             volume_variance = volume_sq.div_(num_views).sub_(

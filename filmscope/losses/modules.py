@@ -9,27 +9,66 @@ class srcSSIM(nn.Module):
         self.ssim = SSIM()
 
     # TODO: eventually should manage sizes better
-    def forward(self, warped_images, masks): 
+    def forward(self, warped_images, masks, group_indices): 
+        if group_indices is None:
+            group_indices = torch.zeros(warped_images.shape[0])
         N = warped_images.shape[0] 
         full_SSIM = None 
-        for i in range(N - 1):
-            x = warped_images[[i]] 
-            y = warped_images[i + 1:]
-            m = masks[i + 1:]
-            if len(y.shape) == 3:
-                y = y[None]
-                m = m[None]
-            # TODO: think of more clever way to handle masks
-            # so one image with big mask doesn't mess everything up 
-            loop_SSIM = self.ssim(x, y, m)
-            if full_SSIM is None:
-                full_SSIM = torch.zeros((warped_images.shape[0], warped_images.shape[1],
-                                        loop_SSIM.shape[2], loop_SSIM.shape[3]),
-                                        dtype=loop_SSIM.dtype).to(loop_SSIM.device)
-            full_SSIM[i] = torch.mean(loop_SSIM * (N - i - 1), axis=0) 
+
+        group_nums = torch.sort(torch.unique(group_indices))[0] 
+        j = 0 
+        for g in group_nums:
+            idx = group_indices == g 
+            wi = warped_images[idx] 
+            msk = masks[idx] 
+            N = wi.shape[0] 
+
+
+            for i in range(N - 1):
+                x = wi[[i]] 
+                y = wi[i + 1:]
+                m = msk[i + 1:]
+                if len(y.shape) == 3:
+                    y = y[None]
+                    m = m[None]
+                # TODO: think of more clever way to handle masks
+                # so one image with big mask doesn't mess everything up 
+                loop_SSIM = self.ssim(x, y, m)
+                if full_SSIM is None:
+                    full_SSIM = torch.zeros((warped_images.shape[0], warped_images.shape[1],
+                                            loop_SSIM.shape[2], loop_SSIM.shape[3]),
+                                            dtype=loop_SSIM.dtype).to(loop_SSIM.device)
+                # how many images were invovled 
+                weight = (N - i - 1)
+                full_SSIM[j] = torch.mean(loop_SSIM * weight, axis=0) 
+                j += 1
         return full_SSIM
 
+# class srcSSIM(nn.Module):
+#     def __init__(self):
+#         super(srcSSIM, self).__init__()
+#         self.ssim = SSIM()
 
+#     # TODO: eventually should manage sizes better
+#     def forward(self, warped_images, masks): 
+#         N = warped_images.shape[0] 
+#         full_SSIM = None 
+#         for i in range(N - 1):
+#             x = warped_images[[i]] 
+#             y = warped_images[i + 1:]
+#             m = masks[i + 1:]
+#             if len(y.shape) == 3:
+#                 y = y[None]
+#                 m = m[None]
+#             # TODO: think of more clever way to handle masks
+#             # so one image with big mask doesn't mess everything up 
+#             loop_SSIM = self.ssim(x, y, m)
+#             if full_SSIM is None:
+#                 full_SSIM = torch.zeros((warped_images.shape[0], warped_images.shape[1],
+#                                         loop_SSIM.shape[2], loop_SSIM.shape[3]),
+#                                         dtype=loop_SSIM.dtype).to(loop_SSIM.device)
+#             full_SSIM[i] = torch.mean(loop_SSIM * (N - i - 1), axis=0) 
+#         return full_SSIM
 
 
 class SSIM(nn.Module):
@@ -74,6 +113,20 @@ def gradient(pred):
     D_dy = pred[:, 1:, :, :] - pred[:, :-1, :, :]
     D_dx = pred[:, :, 1:, :] - pred[:, :, :-1, :]
     return D_dx, D_dy
+
+
+def depth_tv(depth):
+    depth_dx = gradient_x(depth) 
+    depth_dy = gradient_y(depth) 
+    return torch.mean(depth_dx) + torch.mean(depth_dy)
+
+def depth_tv2(depth):
+    depth_dx = gradient_x(depth) 
+    depth_dy = gradient_y(depth) 
+    tv2_h = torch.pow(depth_dx, 2).sum() 
+    tv2_w = torch.pow(depth_dy, 2).sum()
+    return tv2_h + tv2_w 
+
 
 def depth_smoothness(depth, img, lambda_wt=1):
     """Computes image-aware depth smoothness loss."""

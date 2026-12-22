@@ -5,7 +5,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 # from config import args, device
-from .modules import SSIM, depth_smoothness, srcSSIM
+from .modules import SSIM, depth_smoothness, srcSSIM, depth_tv, depth_tv2
 from filmscope.recon_util import inverse_warping
 
 class UnSupLoss(nn.Module):
@@ -107,7 +107,8 @@ class NoRefLoss(nn.Module):
         individual_masks,
         rectify_perspective, 
         ref_camera_shift_slopes=None,
-        global_mask=None, 
+        global_mask=None,
+        group_indices=None,  
     ):
         if not rectify_perspective and ref_camera_shift_slopes is None:
             raise ValueError("""reference shift slopes must be provided
@@ -145,7 +146,7 @@ class NoRefLoss(nn.Module):
         #     ref_img = ref_img.squeeze(0)
         
         # ref_images = ref_img[None].repeat(images.shape[0], 1, 1, 1)
-        batch_ssim = self.ssim(warped_images, masks)
+        batch_ssim = self.ssim(warped_images, masks, group_indices)
         self.ssim_loss = torch.mean(batch_ssim)
 
         # TODO: update to use a more depth aware smoothing loss 
@@ -155,7 +156,7 @@ class NoRefLoss(nn.Module):
         #     depth_est[None].permute(0, 2, 3, 1),
         #     ref_img[None].permute(0, 2, 3, 1), self.smooth_lambda
         # )
-        self.smooth_loss = 0 
+        self.smooth_loss = depth_tv2(depth_est[None].permute(0, 2, 3, 1)) 
 
         self.unsup_loss = (
             + self.ssim_weight * self.ssim_loss
