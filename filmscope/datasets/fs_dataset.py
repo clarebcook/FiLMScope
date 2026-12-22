@@ -237,6 +237,8 @@ class FSDataset(Dataset):
             warped_shift_slope_maps = crop_warp_maps
             inv_inter_camera_maps = crop_iis_maps
 
+            self.ref_map_crops = ref_map_crops
+
         self.images = images.permute([0, 3, 1, 2]).to(torch.float32)
         self.warped_shift_slope_maps = warped_shift_slope_maps
         self.inv_inter_camera_maps = inv_inter_camera_maps
